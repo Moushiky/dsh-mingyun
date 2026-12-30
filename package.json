@@ -1,0 +1,46 @@
+{
+  "name": "dsh-mingyun",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "命·运 · 命理可视化插件：六十四卦卜卦（铜钱法）、紫微斗数排盘（iztro）、小六壬起课，附本地模型 AI 解读。",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Moushiky/dsh-mingyun"
+  },
+  "scripts": {
+    "build": "esbuild src/entry.js --bundle --format=iife --outfile=client.js"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg"
+  ],
+  "dependencies": {
+    "iztro": "^2.7.1",
+    "lunar-typescript": "^1.9.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  }
+}
