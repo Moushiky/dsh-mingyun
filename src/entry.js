@@ -1,9 +1,8 @@
 /* dsh-mingyun — 命·运插件 client 半
- * 三个视图：六十四卦卜卦（铜钱法）/ 紫微排盘（iztro）/ 小六壬
+ * 三个视图：六十四卦卜卦（铜钱法）/ 紫微排盘（宿主端 iztro）/ 小六壬
  * 挂进 sidebar.right.pane.tab
+ * 排盘/农历换算走宿主路由 POST /api/mingyun/compute（client 不打包 iztro/lunar）
  */
-import { astro } from 'iztro';
-import { Solar } from 'lunar-typescript';
 import HEXAGRAMS from './hexagrams.json';
 
 const YAO_NAMES = ['初', '二', '三', '四', '五', '上'];
@@ -467,12 +466,16 @@ function ZiweiView() {
   const [zoom, setZoom] = React.useState(false);
   const ai = useMingyunAi(chart);
 
-  function doChart() {
+  async function doChart() {
     try {
       const h = parseInt(hourIdx, 10);
-      const c = useLunar
-        ? astro.byLunar(date, h, gender, false, true, 'zh-CN')
-        : astro.bySolar(date, h, gender, true, 'zh-CN');
+      const r = await fetch('/api/mingyun/compute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'chart', date, hour: h, gender, lunar: useLunar }),
+      });
+      const c = await r.json();
+      if (c.error) throw new Error(c.error.message || '排盘失败');
       setChart(c); setErr(''); ai.clear();
     } catch (e) { setErr(String(e && e.message ? e.message : e)); setChart(null); }
   }
@@ -595,32 +598,27 @@ function XiaoLiuRenView() {
   const [hourStr, setHourStr] = React.useState('');
   const [result, setResult] = React.useState(null);
 
-  function compute(dStr, hStr) {
-    const now = new Date();
-    const d = dStr ? new Date(dStr + 'T12:00:00') : now;
-    const hour = hStr !== '' ? parseInt(hStr, 10) : now.getHours();
-    // 时辰序号：子1 丑2 … 亥12；23:00 后按次日农历
-    let shichenIdx;
-    if (hour >= 23 || hour < 1) shichenIdx = 1; // 子
-    else shichenIdx = Math.floor((hour + 1) / 2) + 1; // 1-2→丑(2), 3-4→寅(3)...
-    // 上式：hour=1→2(丑), 2→2, 3→3(寅), 4→3, 5→4(卯), 6→4, 7→5(辰), 8→5, 9→6(巳), 10→6, 11→7(午), 12→7, 13→8(未), 14→8, 15→9(申), 16→9, 17→10(酉), 18→10, 19→11(戌), 20→11, 21→12(亥), 22→12
-    const useDate = (hour >= 23) ? new Date(d.getTime() + 86400000) : d;
-    const lunar = Solar.fromYmdHms(useDate.getFullYear(), useDate.getMonth() + 1, useDate.getDate(), 12, 0, 0).getLunar();
-    const lunarMonth = Math.abs(lunar.getMonth()); // 闰月为负，按本月数
-    const lunarDay = lunar.getDay();
-    const monthPalace = (lunarMonth - 1) % 6;
-    const dayPalace = (monthPalace + lunarDay - 1) % 6;
-    const hourPalace = (dayPalace + shichenIdx - 1) % 6;
+  async function compute(dStr, hStr) {
+    const r = await fetch('/api/mingyun/compute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'lunar', date: dStr || '', hour: hStr === '' ? '' : parseInt(hStr, 10) }),
+    });
+    const data = await r.json();
+    if (data.error) throw new Error(data.error.message || '起课失败');
+    const monthPalace = (data.month - 1) % 6;
+    const dayPalace = (monthPalace + data.day - 1) % 6;
+    const hourPalace = (dayPalace + data.shichenIdx - 1) % 6;
     return {
-      solar: useDate.toLocaleDateString('zh-CN'),
-      lunarDesc: lunar.toString(),
-      shichen: SHICHEN[shichenIdx - 1],
+      solar: data.solar,
+      lunarDesc: data.lunarDesc,
+      shichen: SHICHEN[data.shichenIdx - 1],
       monthPalace, dayPalace, hourPalace,
     };
   }
 
-  function doCalc() {
-    try { setResult(compute(dateStr, hourStr)); } catch (e) { setResult({ error: String(e && e.message ? e.message : e) }); }
+  async function doCalc() {
+    try { setResult(await compute(dateStr, hourStr)); } catch (e) { setResult({ error: String(e && e.message ? e.message : e) }); }
   }
 
   return React.createElement('div', { style: { animation: 'tj-fade-in .3s both' } },
